@@ -18,8 +18,8 @@ func TestZZZBannerData(t *testing.T) {
 	if set.Source == "" || set.Timezone != "UTC+8" || set.Updated == "" {
 		t.Errorf("元数据 %+v", set)
 	}
-	if len(set.Banners) != 146 {
-		t.Fatalf("卡池 %d 个，期望 146", len(set.Banners))
+	if len(set.Banners) != 154 {
+		t.Fatalf("卡池 %d 个，期望 154", len(set.Banners))
 	}
 
 	versionRE := regexp.MustCompile(`^\d+\.\d+$`)
@@ -50,10 +50,10 @@ func TestZZZBannerData(t *testing.T) {
 		}
 		prev = start
 	}
-	if channels["character"] != 73 || channels["engine"] != 73 {
-		t.Errorf("频道统计 %v，期望各 73 个", channels)
+	if channels["character"] != 77 || channels["engine"] != 77 {
+		t.Errorf("频道统计 %v，期望各 77 个", channels)
 	}
-	for major, maxMinor := range map[int]int{1: 7, 2: 8, 3: 3} {
+	for major, maxMinor := range map[int]int{1: 7, 2: 8, 3: 4} {
 		for minor := 0; minor <= maxMinor; minor++ {
 			v := fmt.Sprintf("%d.%d", major, minor)
 			if !versions[v] {
@@ -82,6 +82,11 @@ func TestZZZBannerSamples(t *testing.T) {
 		{"3.3", "character", "诺姆", "下半", "2026-11-11 12:00:00", "2026-12-01 14:59:59"},
 		{"3.3", "engine", "禁罪囚笼", "下半", "2026-11-11 12:00:00", "2026-12-01 14:59:59"},
 		{"3.3", "engine", "首席跟班", "下半", "2026-11-11 12:00:00", "2026-12-01 14:59:59"},
+		{"3.4", "character", "挽昼", "上半", "2026-12-02 11:00:00", "2027-01-12 14:59:59"},
+		{"3.4", "character", "知更鸟", "上半", "2026-12-02 11:00:00", "2027-01-12 14:59:59"},
+		{"3.4", "engine", "蜃炎梦火", "上半", "2026-12-02 11:00:00", "2027-01-12 14:59:59"},
+		{"3.4", "character", "卡芙卡", "下半", "2027-01-01 12:00:00", "2027-01-21 14:59:59"},
+		{"3.4", "character", "爱丽丝", "下半", "2027-01-01 12:00:00", "2027-01-12 14:59:59"},
 	}
 	for _, tt := range tests {
 		b := findZZZBanner(set.Banners, tt.version, tt.channel, tt.up)
@@ -139,6 +144,22 @@ func TestZZZBannersAt(t *testing.T) {
 	got = zzzBannersAt(set.Banners, "engine", at("2026-11-11 12:30:00"))
 	if len(got) != 2 || !hasUP(got, "禁罪囚笼") || !hasUP(got, "首席跟班") || hasUP(got, "涅槃初翎") {
 		t.Errorf("3.3 下半音擎卡池 %+v", got)
+	}
+
+	// 3.4 上下半并行：第一期频段持续到 1/12，第二期 1/1 提前开启。
+	got = zzzBannersAt(set.Banners, "character", at("2027-01-02 12:30:00"))
+	if len(got) != 4 || !hasUP(got, "挽昼") || !hasUP(got, "知更鸟") ||
+		!hasUP(got, "卡芙卡") || !hasUP(got, "爱丽丝") {
+		t.Errorf("3.4 并行角色卡池 %+v", got)
+	}
+	got = zzzBannersAt(set.Banners, "engine", at("2027-01-02 12:30:00"))
+	if len(got) != 4 || !hasUP(got, "蜃炎梦火") || !hasUP(got, "星韵流彩") ||
+		!hasUP(got, "蛛蜕遗歌") || !hasUP(got, "十方锻星") {
+		t.Errorf("3.4 并行音擎卡池 %+v", got)
+	}
+	// 卡芙卡联动池延续到 1/21，跨过 3.4 版本结束仍可判定。
+	if got := zzzBannersAt(set.Banners, "character", at("2027-01-15 12:00:00")); !hasUP(got, "卡芙卡") {
+		t.Errorf("卡芙卡池跨版本未开放：%+v", got)
 	}
 
 	// 跨版本空档超过提前开服容差时，没有开放中的卡池。
