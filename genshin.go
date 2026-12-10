@@ -70,6 +70,7 @@ func (a *app) refreshGenshin() {
 	}
 	a.genshinFetching = true
 	a.genshinStatus = "正在读取游戏日志与缓存…"
+	a.syncRefreshOpen()
 	a.bump()
 	go func() {
 		res, err := refreshGenshinData(func(msg string) {
@@ -80,6 +81,7 @@ func (a *app) refreshGenshin() {
 		})
 		a.publish(func() {
 			a.genshinFetching = false
+			a.syncRefreshOpen()
 			if err != nil {
 				a.genshinStatus = ""
 				a.showToast("刷新失败：" + err.Error())

@@ -79,6 +79,7 @@ func (a *app) refreshZZZ() {
 	}
 	a.zzzFetching = true
 	a.zzzStatus = "正在读取游戏日志…"
+	a.syncRefreshOpen()
 	a.bump()
 	go func() {
 		res, err := refreshZZZData(func(msg string) {
@@ -89,6 +90,7 @@ func (a *app) refreshZZZ() {
 		})
 		a.publish(func() {
 			a.zzzFetching = false
+			a.syncRefreshOpen()
 			if err != nil {
 				a.zzzStatus = ""
 				a.showToast("刷新失败：" + err.Error())

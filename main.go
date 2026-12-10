@@ -41,7 +41,8 @@ type app struct {
 	settingsWin  *mygo.Window
 	settingsPage string // 设置窗口当前页：general 或 about
 
-	importing bool // 正在选择或写入导入文件
+	importing   bool             // 正在选择或写入导入文件
+	refreshOpen *ui.Signal[bool] // 刷新遮罩：有游戏正在刷新时打开
 
 	dataRoot    string                      // 应用数据根目录，用于列出账号
 	accountOpen map[string]*ui.Signal[bool] // 各游戏账号菜单是否展开
@@ -76,6 +77,7 @@ func newApp() *app {
 	return &app{
 		version:      ui.NewSignal(0),
 		selected:     games[0].id,
+		refreshOpen:  ui.NewSignal(false),
 		genshinView:  newGachaView(),
 		starrailView: newGachaView(),
 		zzzView:      newGachaView(),
@@ -116,10 +118,18 @@ func (a *app) view() {
 		ui.Dynamic(func() {
 			a.version.Get()
 			a.sidebar(pal)
-			a.content(pal, a.current())
-			if status, ok := a.refreshStatus(); ok {
-				a.refreshOverlay(pal, status)
+		})
+		a.content(pal)
+		// 刷新遮罩是 DialogBase：backdrop 是 layer 根，panel 是它的
+		// 直接子元素，Enter/Exit 与淡入淡出由框架保证。被点击或
+		// Escape 关闭时，只要还有游戏在刷新就保持打开。
+		ui.Watch(a.refreshOpen.Get, func(open, _ bool) {
+			if !open && a.anyFetching() {
+				a.refreshOpen.Set(true)
 			}
+		})
+		ui.DialogBase(a.refreshOpen, func(backdrop, panel ui.Element) {
+			a.refreshDialog(pal, backdrop, panel)
 		})
 	})
 }
@@ -233,38 +243,55 @@ func gameImage(g *game, size float32, pal *palette) ui.Element {
 }
 
 // content 是右侧的大卡片：顶部是当前游戏，主体是记录占位区。
-func (a *app) content(pal *palette, g *game) {
+// 卡片外壳和主体宿主在视图里只建一次，切换游戏时新内容进入的是
+// 上一帧就存在的父节点，Enter 过渡才会播放。
+func (a *app) content(pal *palette) {
 	ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Padding(8)).Children(func() {
 		card := ui.Column().Style(style.Grow(1), style.MinHeight(0), style.Radius(14), style.Background(pal.card), style.Overflow(style.Clip))
 		paned(card, pal)
 		card.Children(func() {
-			// 没有记录时页面中央已有导入和刷新按钮，标题栏不再重复。
-			noRecords := g.noRecords != nil && g.noRecords(a)
-			ui.Row().Style(style.Height(44), style.NoShrink(true), style.Padding(0, 10, 0, 20), style.Gap(8), style.Align(style.Center)).DragWindow().Children(func() {
-				alignIconText(gameImage(g, 18, pal))
-				ui.Text(g.name).Style(style.FontSize(15), style.FontWeight(650), style.TextColor(pal.text), style.SingleLine(true)).
-					ContentTransition(ui.ContentTransition{Animation: colorMotion})
-				ui.Text("· "+g.tagline).Style(style.FontSize(12.5), style.TextColor(pal.textFaint), style.SingleLine(true), style.Ellipsis("…"), style.Shrink(1), style.MinWidth(0)).
-					ContentTransition(ui.ContentTransition{Animation: colorMotion})
-				ui.Spacer()
-				if g.data != nil {
-					a.accountMenu(pal, g, g.data(a))
-				}
-				if !noRecords && g.load != nil && g.apply != nil {
-					a.importButton(pal, g)
-				}
-				if !noRecords && g.refresh != nil && g.fetching != nil {
-					_, fetching := g.fetching(a)
-					a.refreshButton(pal, g.id+"-refresh", fetching, func() { g.refresh(a) })
-				}
-				a.windowControls(pal)
+			ui.Dynamic(func() {
+				a.version.Get()
+				a.contentHeader(pal, a.current())
 			})
-			if g.body != nil {
-				g.body(a, pal, g)
-			} else {
-				a.emptyBody(pal, g)
-			}
+			bodyHost := ui.Column().Style(style.Grow(1), style.MinHeight(0))
+			bodyHost.Children(func() {
+				ui.Dynamic(func() {
+					a.version.Get()
+					g := a.current()
+					if g.body != nil {
+						g.body(a, pal, g)
+					} else {
+						a.emptyBody(pal, g)
+					}
+				})
+			})
 		})
+	})
+}
+
+// contentHeader 是卡片标题栏：当前游戏、账号菜单与窗口操作。
+func (a *app) contentHeader(pal *palette, g *game) {
+	// 没有记录时页面中央已有导入和刷新按钮，标题栏不再重复。
+	noRecords := g.noRecords != nil && g.noRecords(a)
+	ui.Row().Style(style.Height(44), style.NoShrink(true), style.Padding(0, 10, 0, 20), style.Gap(8), style.Align(style.Center)).DragWindow().Children(func() {
+		alignIconText(gameImage(g, 18, pal))
+		ui.Text(g.name).Style(style.FontSize(15), style.FontWeight(650), style.TextColor(pal.text), style.SingleLine(true)).
+			ContentTransition(ui.ContentTransition{Animation: colorMotion})
+		ui.Text("· "+g.tagline).Style(style.FontSize(12.5), style.TextColor(pal.textFaint), style.SingleLine(true), style.Ellipsis("…"), style.Shrink(1), style.MinWidth(0)).
+			ContentTransition(ui.ContentTransition{Animation: colorMotion})
+		ui.Spacer()
+		if g.data != nil {
+			a.accountMenu(pal, g, g.data(a))
+		}
+		if !noRecords && g.load != nil && g.apply != nil {
+			a.importButton(pal, g)
+		}
+		if !noRecords && g.refresh != nil && g.fetching != nil {
+			_, fetching := g.fetching(a)
+			a.refreshButton(pal, g.id+"-refresh", fetching, func() { g.refresh(a) })
+		}
+		a.windowControls(pal)
 	})
 }
 
@@ -392,39 +419,54 @@ func (a *app) refreshStatus() (string, bool) {
 	return "", false
 }
 
-// refreshOverlay 在刷新期间盖住窗口，显示旋转动画和当前进度。
-func (a *app) refreshOverlay(pal *palette, status string) {
-	ui.Overlay(func() {
-		scrim := ui.Box().Key("refresh-scrim").Style(
-			style.Position(style.Absolute), style.Left(0), style.Top(0), style.Right(0), style.Bottom(0),
-			style.Align(style.Center), style.Justify(style.Center), style.Background(style.RGBA(0, 0, 0, 0.32)),
-			style.Enter(style.Opacity(0)), style.Exit(style.Opacity(0)),
-			ui.Animate(&ui.Transition{Animation: overlaySpring, Opacity: true}),
-		).Modal()
-		scrim.Children(func() {
-			border := style.RGBA(0, 0, 0, 0.06)
-			if pal.dark {
-				border = style.RGBA(255, 255, 255, 0.10)
-			}
-			panel := ui.Column().Key("refresh-panel").Role(ui.RoleDialog).
-				Label("正在刷新抽卡记录").
-				Style(
-					style.Width(360), style.Padding(18, 20), style.Gap(14), style.Radius(14),
-					style.Background(pal.card),
-					style.Shadow(style.BoxShadow{X: 0, Y: 12, Blur: 36, Spread: 0, Color: style.RGBA(0, 0, 0, 0.28)}),
-					style.BorderWidth(0.5), style.BorderColor(border),
-					style.Enter(style.Opacity(0), style.Y(8), style.Scale(0.96)),
-					style.Exit(style.Opacity(0), style.Y(4), style.Scale(0.98)),
-					ui.Animate(&ui.Transition{Animation: pageSpring, Pose: true, Opacity: true}),
-				)
-			panel.Children(func() {
-				ui.Row().Style(style.Gap(14), style.Align(style.Center)).Children(func() {
-					ui.Spinner().Style(style.Width(26), style.Height(26), style.NoShrink(true), style.TextColor(pal.accent)).
-						Label("正在刷新抽卡记录")
-					ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(3)).Children(func() {
-						ui.Text("正在刷新抽卡记录").Style(style.FontSize(14), style.FontWeight(650), style.TextColor(pal.text), style.SingleLine(true))
-						ui.Text(status).Style(style.FontSize(12.5), style.TextColor(pal.textMuted), style.SingleLine(true), style.Ellipsis("…"))
-					})
+// anyFetching 报告是否有游戏正在刷新。
+func (a *app) anyFetching() bool {
+	for i := range games {
+		if games[i].fetching == nil {
+			continue
+		}
+		if _, ok := games[i].fetching(a); ok {
+			return true
+		}
+	}
+	return false
+}
+
+// syncRefreshOpen 让刷新遮罩跟随是否有游戏正在刷新。
+func (a *app) syncRefreshOpen() {
+	if a.refreshOpen != nil {
+		a.refreshOpen.Set(a.anyFetching())
+	}
+}
+
+// refreshDialog 在刷新期间盖住窗口，显示旋转动画和当前进度。
+// DialogBase 的 backdrop 是 layer 根、panel 是它的直接子元素，
+// 因此 panel 的 Enter/Exit 从上一帧就存在的父节点播放。
+func (a *app) refreshDialog(pal *palette, backdrop, panel ui.Element) {
+	backdrop.Style(style.Background(style.RGBA(0, 0, 0, 0.32)))
+	border := style.RGBA(0, 0, 0, 0.06)
+	if pal.dark {
+		border = style.RGBA(255, 255, 255, 0.10)
+	}
+	panel.Label("正在刷新抽卡记录").Style(
+		style.Width(360), style.Padding(18, 20), style.Gap(14), style.Radius(14),
+		style.Background(pal.card),
+		style.Shadow(style.BoxShadow{X: 0, Y: 12, Blur: 36, Spread: 0, Color: style.RGBA(0, 0, 0, 0.28)}),
+		style.BorderWidth(0.5), style.BorderColor(border),
+		style.Enter(style.Opacity(0), style.Y(8), style.Scale(0.96)),
+		style.Exit(style.Opacity(0), style.Y(4), style.Scale(0.98)),
+		ui.Animate(&ui.Transition{Animation: pageSpring, Pose: true, Opacity: true}),
+	)
+	panel.Children(func() {
+		ui.Dynamic(func() {
+			a.version.Get()
+			status, _ := a.refreshStatus()
+			ui.Row().Style(style.Gap(14), style.Align(style.Center)).Children(func() {
+				ui.Spinner().Style(style.Width(26), style.Height(26), style.NoShrink(true), style.TextColor(pal.accent)).
+					Label("正在刷新抽卡记录")
+				ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(3)).Children(func() {
+					ui.Text("正在刷新抽卡记录").Style(style.FontSize(14), style.FontWeight(650), style.TextColor(pal.text), style.SingleLine(true))
+					ui.Text(status).Style(style.FontSize(12.5), style.TextColor(pal.textMuted), style.SingleLine(true), style.Ellipsis("…"))
 				})
 			})
 		})

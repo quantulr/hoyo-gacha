@@ -70,6 +70,7 @@ func (a *app) refreshStarRail() {
 	}
 	a.starrailFetching = true
 	a.starrailStatus = "正在读取游戏日志与缓存…"
+	a.syncRefreshOpen()
 	a.bump()
 	go func() {
 		res, err := refreshStarRailData(func(msg string) {
@@ -80,6 +81,7 @@ func (a *app) refreshStarRail() {
 		})
 		a.publish(func() {
 			a.starrailFetching = false
+			a.syncRefreshOpen()
 			if err != nil {
 				a.starrailStatus = ""
 				a.showToast("刷新失败：" + err.Error())

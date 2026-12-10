@@ -30,11 +30,10 @@ type palette struct {
 // 全应用共用的动效。颜色用短曲线，位置用可打断的弹簧；系统开启
 // “减少动态效果”时，MyGo 会直接落到目标值。
 var (
-	colorMotion   = ui.Animation{Duration: 140 * time.Millisecond, Ease: ui.EaseOut}
-	pressSpring   = ui.Animation{Spring: ui.SpringOptions{Duration: 180 * time.Millisecond}}
-	pageSpring    = ui.Animation{Spring: ui.SpringOptions{Duration: 200 * time.Millisecond}}
-	overlaySpring = ui.Animation{Spring: ui.SpringOptions{Duration: 240 * time.Millisecond}}
-	barSpring     = ui.Animation{Spring: ui.SpringOptions{Duration: 320 * time.Millisecond}}
+	colorMotion = ui.Animation{Duration: 140 * time.Millisecond, Ease: ui.EaseOut}
+	pressSpring = ui.Animation{Spring: ui.SpringOptions{Duration: 180 * time.Millisecond}}
+	pageSpring  = ui.Animation{Spring: ui.SpringOptions{Duration: 200 * time.Millisecond}}
+	barSpring   = ui.Animation{Spring: ui.SpringOptions{Duration: 320 * time.Millisecond}}
 )
 
 var lightPalette = palette{

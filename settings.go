@@ -56,8 +56,8 @@ func (a *app) settingsView() {
 		ui.Dynamic(func() {
 			a.version.Get()
 			a.settingsSidebar(pal)
-			a.settingsContent(pal)
 		})
+		a.settingsContent(pal)
 	})
 }
 
@@ -114,37 +114,51 @@ func (a *app) settingsNavItem(pal *palette, p settingsNavItem) {
 	})
 }
 
-// settingsContent 是设置窗口右侧的卡片：固定标题栏，内容在下面滚动。
-func (a *app) settingsContent(pal *palette) {
-	page := settingsNav[0]
+// settingsPageFor 返回当前设置页；无效值时退回第一页。
+func settingsPageFor(id string) settingsNavItem {
 	for _, p := range settingsNav {
-		if p.id == a.settingsPage {
-			page = p
+		if p.id == id {
+			return p
 		}
 	}
+	return settingsNav[0]
+}
+
+// settingsContent 是设置窗口右侧的卡片：固定标题栏，内容在下面滚动。
+// 卡片与滚动宿主只建一次，切页时新页面进入的是稳定的父节点，
+// Enter 过渡才会播放。
+func (a *app) settingsContent(pal *palette) {
 	ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Padding(8)).Children(func() {
 		card := ui.Column().Style(s.Grow(1), s.MinHeight(0), s.Radius(14), s.Background(pal.card), s.Overflow(s.Clip))
 		paned(card, pal)
 		card.Children(func() {
-			ui.Row().Style(s.Height(48), s.NoShrink(true), s.Padding(0, 10, 0, 20), s.Gap(8), s.Align(s.Center)).DragWindow().Children(func() {
-				ui.Text(page.title).Style(s.FontSize(15), s.FontWeight(650), s.TextColor(pal.text)).
-					ContentTransition(ui.ContentTransition{Animation: colorMotion})
-				ui.Spacer()
-				a.windowControlsFor(pal, a.settingsWin)
+			ui.Dynamic(func() {
+				a.version.Get()
+				page := settingsPageFor(a.settingsPage)
+				ui.Row().Style(s.Height(48), s.NoShrink(true), s.Padding(0, 10, 0, 20), s.Gap(8), s.Align(s.Center)).DragWindow().Children(func() {
+					ui.Text(page.title).Style(s.FontSize(15), s.FontWeight(650), s.TextColor(pal.text)).
+						ContentTransition(ui.ContentTransition{Animation: colorMotion})
+					ui.Spacer()
+					a.windowControlsFor(pal, a.settingsWin)
+				})
 			})
 			ui.ScrollView().Style(s.Grow(1), s.MinHeight(0), s.Padding(14, 28, 26, 28)).Children(func() {
-				body := ui.Column().Key("settings-page-"+page.id).Style(
-					s.Gap(22), s.MaxWidth(620),
-					s.Enter(s.Opacity(0), s.Y(6)),
-					ui.Animate(&ui.Transition{Animation: pageSpring, Pose: true, Opacity: true}),
-				)
-				body.Children(func() {
-					switch page.id {
-					case "general":
-						a.generalSettings(pal)
-					case "about":
-						a.aboutSettings(pal)
-					}
+				ui.Dynamic(func() {
+					a.version.Get()
+					page := settingsPageFor(a.settingsPage)
+					body := ui.Column().Key("settings-page-"+page.id).Style(
+						s.Gap(22), s.MaxWidth(620),
+						s.Enter(s.Opacity(0), s.Y(6)),
+						ui.Animate(&ui.Transition{Animation: pageSpring, Pose: true, Opacity: true}),
+					)
+					body.Children(func() {
+						switch page.id {
+						case "general":
+							a.generalSettings(pal)
+						case "about":
+							a.aboutSettings(pal)
+						}
+					})
 				})
 			})
 		})
