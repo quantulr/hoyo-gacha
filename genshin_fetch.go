@@ -158,7 +158,7 @@ func findGenshinLogURL(files []genshinLogFile) (string, error) {
 		}
 	}
 	if locked {
-		return "", errors.New("祈愿/颂愿缓存被游戏占用，无法读取；请先在游戏内打开「祈愿记录」或「颂愿」页，然后退出游戏再刷新")
+		return "", errors.New("祈愿/颂愿缓存无法读取；请先在游戏内打开「祈愿记录」或「颂愿」页，再刷新")
 	}
 	return "", errors.New("没有在游戏日志或缓存里找到祈愿/颂愿记录链接，请先在游戏内打开「祈愿记录」或「颂愿」页再刷新")
 }

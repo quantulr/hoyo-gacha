@@ -133,8 +133,8 @@ func TestFindGenshinLogURLFallsBackToLogWhenCacheLocked(t *testing.T) {
 	if err := os.WriteFile(logPath, []byte(logText), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := findGenshinLogURL([]genshinLogFile{{path: logPath}}); err == nil || !strings.Contains(err.Error(), "占用") {
-		t.Errorf("缓存被占用且日志没有链接时错误 = %v，链接 = %q", err, got)
+	if got, err := findGenshinLogURL([]genshinLogFile{{path: logPath}}); err == nil || !strings.Contains(err.Error(), "无法读取") {
+		t.Errorf("缓存不可读且日志没有链接时错误 = %v，链接 = %q", err, got)
 	}
 }
 
