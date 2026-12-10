@@ -6,10 +6,26 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+// noUntracked 检查测试期间视图没有一次性读取信号、没有静止效果，
+// 也没有在视图主体里写信号。
+func noUntracked(t *testing.T, tt *ui.Tester) {
+	t.Helper()
+	if u := tt.Untracked(); len(u) > 0 {
+		t.Errorf("signals read once: %v", u)
+	}
+	if s := tt.StaticEffects(); len(s) > 0 {
+		t.Errorf("static effects: %v", s)
+	}
+	if w := tt.OwnedWrites(); len(w) > 0 {
+		t.Errorf("owned writes: %v", w)
+	}
+}
+
 // 视图可以在没有窗口的测试中运行，像用户一样点击和按键。
 func TestSidebarChoosesGame(t *testing.T) {
 	a := newApp()
 	tt := ui.NewTester(a.view, 960, 680)
+	defer noUntracked(t, tt)
 
 	// 默认展示第一款游戏，侧边栏底部有设置按钮。
 	if a.selected != "genshin" || !tt.HasText("· 提瓦特大陆的旅途记录") {

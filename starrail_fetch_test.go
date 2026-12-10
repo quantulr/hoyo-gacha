@@ -385,6 +385,7 @@ func TestStarRailRefreshOverlay(t *testing.T) {
 	a.starrailFetching = true
 	a.starrailStatus = "正在读取角色活动跃迁（第 2 页）…"
 	tt := ui.NewTester(a.view, 960, 680)
+	defer noUntracked(t, tt)
 	for _, text := range []string{"正在刷新抽卡记录", "正在读取角色活动跃迁（第 2 页）…"} {
 		if !tt.HasText(text) {
 			t.Errorf("缺少文本 %q，现有 %q", text, tt.Texts())
@@ -399,6 +400,7 @@ func TestStarRailRefreshButton(t *testing.T) {
 	a.starrailLoaded = true
 	a.starrailStatus = "已是最新，共 6 条记录"
 	tt := ui.NewTester(a.view, 960, 680)
+	defer noUntracked(t, tt)
 	if !tt.HasText("刷新") {
 		t.Errorf("缺少刷新按钮，现有 %q", tt.Texts())
 	}
@@ -407,12 +409,16 @@ func TestStarRailRefreshButton(t *testing.T) {
 	}
 
 	a.starrailStatus = ""
-	a.starrailToast = "已是最新，共 6 条记录"
+	a.showToast("已是最新，共 6 条记录")
 	tt.Frame()
 	if !tt.HasText("已是最新，共 6 条记录") {
 		t.Errorf("缺少刷新结果 toast，现有 %q", tt.Texts())
 	}
-	if a.starrailToast != "" {
-		t.Error("toast 应只显示一次")
+	// 同一条消息再次到达只更新原 toast，不会在视图重建后重复弹出。
+	a.showToast("已是最新，共 6 条记录")
+	a.bump()
+	tt.Frame()
+	if !tt.HasText("已是最新，共 6 条记录") {
+		t.Errorf("重复消息后缺少 toast，现有 %q", tt.Texts())
 	}
 }

@@ -1,6 +1,6 @@
 package main
 
-import "github.com/egoist/mygo/ui"
+import s "github.com/egoist/mygo/style"
 
 // zzzGame 是绝区零在应用里的入口。
 var zzzGame = game{
@@ -63,8 +63,8 @@ func (a *app) zzzNoRecords() bool {
 }
 
 // zzzBody 按数据状态展示绝区零的抽卡概览。
-func (a *app) zzzBody(c *ui.Context, pal *palette, g *game) {
-	a.gachaBody(c, pal, g, a.zzz, a.zzzErr, a.zzzLoaded, &a.zzzView,
+func (a *app) zzzBody(pal *palette, g *game) {
+	a.gachaBody(pal, g, a.zzz, a.zzzErr, a.zzzLoaded, &a.zzzView,
 		"导入 gacha-list-*.json 文件，或先在游戏内打开「调频记录」页，再点「刷新记录」获取。")
 }
 
@@ -79,26 +79,33 @@ func (a *app) refreshZZZ() {
 	}
 	a.zzzFetching = true
 	a.zzzStatus = "正在读取游戏日志…"
+	a.bump()
 	go func() {
 		res, err := refreshZZZData(func(msg string) {
-			a.publish(func() { a.zzzStatus = msg })
+			a.publish(func() {
+				a.zzzStatus = msg
+				a.bump()
+			})
 		})
 		a.publish(func() {
 			a.zzzFetching = false
 			if err != nil {
 				a.zzzStatus = ""
-				a.zzzToast = "刷新失败：" + err.Error()
+				a.showToast("刷新失败：" + err.Error())
+				a.bump()
 				return
 			}
 			d, loadErr := loadZZZData()
 			a.applyZZZData(d, loadErr)
 			if loadErr != nil {
 				a.zzzStatus = ""
-				a.zzzToast = "刷新成功，但读取数据失败：" + loadErr.Error()
+				a.showToast("刷新成功，但读取数据失败：" + loadErr.Error())
+				a.bump()
 				return
 			}
 			a.zzzStatus = ""
-			a.zzzToast = res.Message()
+			a.showToast(res.Message())
+			a.bump()
 		})
 	}()
 }
@@ -111,7 +118,7 @@ func annotateZZZLoaded(d *gachaData) {
 }
 
 // zzzChannelColor 返回绝区零各频段的标识色。
-func zzzChannelColor(typ string, pal *palette) ui.Color {
+func zzzChannelColor(typ string, pal *palette) s.Color {
 	purple, teal := channelHues(pal)
 	switch typ {
 	case "2", "102":

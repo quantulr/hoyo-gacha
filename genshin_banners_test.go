@@ -349,6 +349,7 @@ func TestGenshinLostRateCard(t *testing.T) {
 	a.genshin = d
 	a.genshinLoaded = true
 	tt := ui.NewTester(a.view, 960, 680)
+	defer noUntracked(t, tt)
 	for _, text := range []string{
 		"歪卡率", "38.46%", "5 歪 / 13 次小保底",
 		"各卡池歪卡率", "28.57%", "2 歪 / 7 次小保底",
@@ -366,6 +367,7 @@ func TestGenshinLostRateWithoutBannerData(t *testing.T) {
 	a.genshin = testGenshinData(t)
 	a.genshinLoaded = true
 	tt := ui.NewTester(a.view, 960, 680)
+	defer noUntracked(t, tt)
 	for _, text := range []string{"歪卡率", "—", "暂无可判定卡池"} {
 		if !tt.HasText(text) {
 			t.Errorf("缺少文本 %q，现有 %q", text, tt.Texts())
@@ -389,6 +391,7 @@ func TestGenshinLostBadge(t *testing.T) {
 	a.genshin = d
 	a.genshinLoaded = true
 	tt := ui.NewTester(a.view, 960, 680)
+	defer noUntracked(t, tt)
 	if err := tt.Click("记录"); err != nil {
 		t.Fatal(err)
 	}

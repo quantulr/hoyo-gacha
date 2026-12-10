@@ -1,6 +1,6 @@
 package main
 
-import "github.com/egoist/mygo/ui"
+import s "github.com/egoist/mygo/style"
 
 // starRailGame 是崩坏：星穹铁道在应用里的入口。
 var starRailGame = game{
@@ -54,8 +54,8 @@ func (a *app) starRailNoRecords() bool {
 }
 
 // starrailBody 按数据状态展示崩坏：星穹铁道的抽卡概览。
-func (a *app) starrailBody(c *ui.Context, pal *palette, g *game) {
-	a.gachaBody(c, pal, g, a.starrail, a.starrailErr, a.starrailLoaded, &a.starrailView,
+func (a *app) starrailBody(pal *palette, g *game) {
+	a.gachaBody(pal, g, a.starrail, a.starrailErr, a.starrailLoaded, &a.starrailView,
 		"导入 gacha-list-*.json 文件，或先在游戏内打开「跃迁记录」页，再点「刷新记录」获取。")
 }
 
@@ -70,26 +70,33 @@ func (a *app) refreshStarRail() {
 	}
 	a.starrailFetching = true
 	a.starrailStatus = "正在读取游戏日志与缓存…"
+	a.bump()
 	go func() {
 		res, err := refreshStarRailData(func(msg string) {
-			a.publish(func() { a.starrailStatus = msg })
+			a.publish(func() {
+				a.starrailStatus = msg
+				a.bump()
+			})
 		})
 		a.publish(func() {
 			a.starrailFetching = false
 			if err != nil {
 				a.starrailStatus = ""
-				a.starrailToast = "刷新失败：" + err.Error()
+				a.showToast("刷新失败：" + err.Error())
+				a.bump()
 				return
 			}
 			d, loadErr := loadStarRailData()
 			a.applyStarRailData(d, loadErr)
 			if loadErr != nil {
 				a.starrailStatus = ""
-				a.starrailToast = "刷新成功，但读取数据失败：" + loadErr.Error()
+				a.showToast("刷新成功，但读取数据失败：" + loadErr.Error())
+				a.bump()
 				return
 			}
 			a.starrailStatus = ""
-			a.starrailToast = res.Message()
+			a.showToast(res.Message())
+			a.bump()
 		})
 	}()
 }
@@ -102,7 +109,7 @@ func annotateStarRailLoaded(d *gachaData) {
 }
 
 // starRailChannelColor 返回崩坏：星穹铁道各跃迁频段的标识色。
-func starRailChannelColor(typ string, pal *palette) ui.Color {
+func starRailChannelColor(typ string, pal *palette) s.Color {
 	purple, teal := channelHues(pal)
 	switch typ {
 	case "11", "21": // 角色活动跃迁、角色联动跃迁

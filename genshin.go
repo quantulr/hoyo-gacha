@@ -1,6 +1,6 @@
 package main
 
-import "github.com/egoist/mygo/ui"
+import "github.com/egoist/mygo/style"
 
 // genshinGame 是原神在应用里的入口。
 var genshinGame = game{
@@ -54,8 +54,8 @@ func (a *app) genshinNoRecords() bool {
 }
 
 // genshinBody 按数据状态展示原神的抽卡概览。
-func (a *app) genshinBody(c *ui.Context, pal *palette, g *game) {
-	a.gachaBody(c, pal, g, a.genshin, a.genshinErr, a.genshinLoaded, &a.genshinView,
+func (a *app) genshinBody(pal *palette, g *game) {
+	a.gachaBody(pal, g, a.genshin, a.genshinErr, a.genshinLoaded, &a.genshinView,
 		"导入 gacha-list-*.json 文件，或先在游戏内打开「祈愿记录」或「颂愿」页，再点「刷新记录」获取。")
 }
 
@@ -70,32 +70,39 @@ func (a *app) refreshGenshin() {
 	}
 	a.genshinFetching = true
 	a.genshinStatus = "正在读取游戏日志与缓存…"
+	a.bump()
 	go func() {
 		res, err := refreshGenshinData(func(msg string) {
-			a.publish(func() { a.genshinStatus = msg })
+			a.publish(func() {
+				a.genshinStatus = msg
+				a.bump()
+			})
 		})
 		a.publish(func() {
 			a.genshinFetching = false
 			if err != nil {
 				a.genshinStatus = ""
-				a.genshinToast = "刷新失败：" + err.Error()
+				a.showToast("刷新失败：" + err.Error())
+				a.bump()
 				return
 			}
 			d, loadErr := loadGenshinData()
 			a.applyGenshinData(d, loadErr)
 			if loadErr != nil {
 				a.genshinStatus = ""
-				a.genshinToast = "刷新成功，但读取数据失败：" + loadErr.Error()
+				a.showToast("刷新成功，但读取数据失败：" + loadErr.Error())
+				a.bump()
 				return
 			}
 			a.genshinStatus = ""
-			a.genshinToast = res.Message()
+			a.showToast(res.Message())
+			a.bump()
 		})
 	}()
 }
 
 // genshinChannelColor 返回原神各祈愿频段的标识色。
-func genshinChannelColor(typ string, pal *palette) ui.Color {
+func genshinChannelColor(typ string, pal *palette) style.Color {
 	purple, teal := channelHues(pal)
 	switch typ {
 	case "301": // 角色活动祈愿

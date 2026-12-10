@@ -14,7 +14,7 @@ func (a *app) importGacha(g *game) {
 		return
 	}
 	a.importing = true
-	a.toast = ""
+	a.bump()
 	win := a.win
 	go func() {
 		paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{
@@ -26,12 +26,16 @@ func (a *app) importGacha(g *game) {
 		if err != nil {
 			a.publish(func() {
 				a.importing = false
-				a.toast = "导入失败：" + err.Error()
+				a.showToast("导入失败：" + err.Error())
+				a.bump()
 			})
 			return
 		}
 		if len(paths) == 0 {
-			a.publish(func() { a.importing = false })
+			a.publish(func() {
+				a.importing = false
+				a.bump()
+			})
 			return
 		}
 		root, err := mygo.App.Path(mygo.PathUserData)
@@ -42,16 +46,19 @@ func (a *app) importGacha(g *game) {
 		a.publish(func() {
 			a.importing = false
 			if err != nil {
-				a.toast = "导入失败：" + err.Error()
+				a.showToast("导入失败：" + err.Error())
+				a.bump()
 				return
 			}
 			d, loadErr := g.load()
 			g.apply(a, d, loadErr)
 			if loadErr != nil {
-				a.toast = "导入成功，但读取数据失败：" + loadErr.Error()
+				a.showToast("导入成功，但读取数据失败：" + loadErr.Error())
+				a.bump()
 				return
 			}
-			a.toast = fmt.Sprintf("已导入 %d 条记录", added)
+			a.showToast(fmt.Sprintf("已导入 %d 条记录", added))
+			a.bump()
 		})
 	}()
 }

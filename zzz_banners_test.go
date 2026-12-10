@@ -249,6 +249,7 @@ func TestZZZLostBadge(t *testing.T) {
 	a.zzz = d
 	a.zzzLoaded = true
 	tt := ui.NewTester(a.view, 960, 680)
+	defer noUntracked(t, tt)
 	if err := tt.Click("记录"); err != nil {
 		t.Fatal(err)
 	}

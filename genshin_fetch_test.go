@@ -525,6 +525,7 @@ func TestGenshinRefreshOverlay(t *testing.T) {
 	a.genshinFetching = true
 	a.genshinStatus = "正在读取角色活动祈愿（第 2 页）…"
 	tt := ui.NewTester(a.view, 960, 680)
+	defer noUntracked(t, tt)
 	for _, text := range []string{"正在刷新抽卡记录", "正在读取角色活动祈愿（第 2 页）…"} {
 		if !tt.HasText(text) {
 			t.Errorf("缺少文本 %q，现有 %q", text, tt.Texts())
@@ -539,6 +540,7 @@ func TestGenshinRefreshButton(t *testing.T) {
 	a.genshinLoaded = true
 	a.genshinStatus = "已是最新，共 7 条记录"
 	tt := ui.NewTester(a.view, 960, 680)
+	defer noUntracked(t, tt)
 	if !tt.HasText("刷新") {
 		t.Errorf("缺少刷新按钮，现有 %q", tt.Texts())
 	}
@@ -547,12 +549,16 @@ func TestGenshinRefreshButton(t *testing.T) {
 	}
 
 	a.genshinStatus = ""
-	a.genshinToast = "已是最新，共 7 条记录"
+	a.showToast("已是最新，共 7 条记录")
 	tt.Frame()
 	if !tt.HasText("已是最新，共 7 条记录") {
 		t.Errorf("缺少刷新结果 toast，现有 %q", tt.Texts())
 	}
-	if a.genshinToast != "" {
-		t.Error("toast 应只显示一次")
+	// 同一条消息再次到达只更新原 toast，不会在视图重建后重复弹出。
+	a.showToast("已是最新，共 7 条记录")
+	a.bump()
+	tt.Frame()
+	if !tt.HasText("已是最新，共 7 条记录") {
+		t.Errorf("重复消息后缺少 toast，现有 %q", tt.Texts())
 	}
 }

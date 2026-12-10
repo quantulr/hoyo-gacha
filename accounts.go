@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"sort"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -46,65 +47,73 @@ func switchGachaAccount(root string, a *app, g *game, uid string) error {
 // switchAccount 切换当前游戏的账号，失败时保留原来的记录并提示原因。
 func (a *app) switchAccount(g *game, uid string) {
 	if err := switchGachaAccount(a.dataRoot, a, g, uid); err != nil {
-		a.toast = "切换账号失败：" + err.Error()
+		a.showToast("切换账号失败：" + err.Error())
 	}
+	a.bump()
 }
 
-// accountMenuOpen 返回账号菜单的展开状态；菜单需要跨帧保持同一个指针。
-func (a *app) accountMenuOpen(game string) *bool {
+// accountMenuOpen 返回账号菜单的展开状态；菜单需要跨帧保持同一个信号。
+func (a *app) accountMenuOpen(game string) *ui.Signal[bool] {
 	if a.accountOpen == nil {
-		a.accountOpen = map[string]*bool{}
+		a.accountOpen = map[string]*ui.Signal[bool]{}
 	}
 	open := a.accountOpen[game]
 	if open == nil {
-		open = new(bool)
+		open = ui.NewSignal(false)
 		a.accountOpen[game] = open
 	}
 	return open
 }
 
 // accountMenu 在标题栏显示当前账号，展开后列出该游戏已有的账号。
-func (a *app) accountMenu(c *ui.Context, pal *palette, g *game, d *gachaData) {
+func (a *app) accountMenu(pal *palette, g *game, d *gachaData) {
 	if a.dataRoot == "" || d == nil || d.UID == "" {
 		return
 	}
 	open := a.accountMenuOpen(g.id)
-	m := ui.MenuBase(c.Key("account-"+g.id), open)
-	trigger := m.Trigger.Height(24).Shrink(0).Padding(0, 8).Gap(4).
-		Radius(6).AlignItems(ui.Center).Label("切换账号").Tooltip("切换账号")
+	m := ui.MenuBase(open)
 	bg, fg := pal.chip, pal.textMuted
-	switch {
-	case *open:
+	if open.Peek() {
 		bg, fg = pal.rowSelected, pal.text
-	case trigger.Pressed():
-		bg, fg = pal.rowPressed, pal.text
-	case trigger.Hovered():
-		bg, fg = pal.rowHover, pal.text
 	}
-	trigger.Background(trigger.AnimateColor("bg", bg, colorMotion))
-	trigger = pressScale(trigger, trigger.Pressed(), 0.97)
+	trigger := m.Trigger.Key("account-"+g.id).Style(
+		s.Height(24), s.Shrink(0), s.Padding(0, 8), s.Gap(4),
+		s.Radius(6), s.Align(s.Center),
+		s.Background(bg),
+		s.Hover(s.Background(pal.rowHover), s.TextColor(pal.text)),
+		s.Pressed(s.Background(pal.rowPressed), s.TextColor(pal.text)),
+		ui.Animate(&ui.Transition{Animation: colorMotion, Colors: true}),
+	).Label("切换账号").Tooltip("切换账号")
+	trigger = pressScale(trigger, false, 0.97)
 	trigger.Children(func() {
-		ui.Text(c, "UID "+d.UID).FontSize(12).FontWeight(500).TextColor(fg).SingleLine()
-		alignIconText(ui.Icon(c, chevronDownIcon).Size(10, 10).TextColor(fg).Shrink(0))
+		ui.Text("UID "+d.UID).Style(s.FontSize(12), s.FontWeight(500), s.TextColor(fg), s.SingleLine(true))
+		alignIconText(ui.Icon(chevronDownIcon).Style(s.Width(10), s.Height(10), s.TextColor(fg), s.NoShrink(true)))
 	})
 	m.Popup(func(panel ui.Element) {
-		panel.MinWidth(148).Padding(4).Radius(9).Background(pal.card).
-			Border(1, pal.text.Alpha(0.12)).
-			Shadow(0, 8, 24, 0, ui.RGBA(0, 0, 0, 0.18))
+		panel.Style(
+			s.MinWidth(148), s.Padding(4), s.Radius(9), s.Background(pal.card),
+			s.BorderWidth(1), s.BorderColor(pal.text.Alpha(0.12)),
+			s.Shadow(s.BoxShadow{X: 0, Y: 8, Blur: 24, Spread: 0, Color: s.RGBA(0, 0, 0, 0.18)}),
+		)
+		// 菜单每次打开时读取一次账号列表；切换后视图会重建。
+		selected := ui.NewSignal(d.UID)
 		for _, uid := range gachaAccounts(a.dataRoot, g.id) {
-			item := m.RadioItem(uid == d.UID).Padding(7, 10).Radius(6)
-			if item.Highlighted() {
-				item.Background(pal.rowHover)
-			}
-			item.Children(func() {
-				ui.Text(c, "UID "+uid).FontSize(12.5).TextColor(pal.text).SingleLine().Grow(1)
-				if uid == d.UID {
-					alignIconText(ui.Icon(c, checkIcon).Size(12, 12).TextColor(pal.accent).Shrink(0))
+			item := m.RadioItem(selected, uid).Style(
+				s.Padding(7, 10), s.Radius(6),
+				s.Hover(s.Background(pal.rowHover)),
+				s.Focused(s.Background(pal.rowHover)),
+			).Label("UID " + uid)
+			item.OnClick(func() {
+				if uid != d.UID {
+					a.switchAccount(g, uid)
 				}
 			})
-			if item.Clicked() && uid != d.UID {
-				a.switchAccount(g, uid)
-			}
+			item.Children(func() {
+				ui.Text("UID "+uid).Style(s.FontSize(12.5), s.TextColor(pal.text), s.SingleLine(true), s.Grow(1))
+				if uid == d.UID {
+					alignIconText(ui.Icon(checkIcon).Style(s.Width(12), s.Height(12), s.TextColor(pal.accent), s.NoShrink(true)))
+				}
+			})
 		}
 	})
 }

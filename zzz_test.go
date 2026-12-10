@@ -105,6 +105,7 @@ func TestZZZView(t *testing.T) {
 	a.zzz = testZZZData(t)
 	a.zzzLoaded = true
 	tt := ui.NewTester(a.view, 960, 680)
+	defer noUntracked(t, tt)
 	for _, text := range []string{"抽卡概览", "频段保底", "最近出金", "独家频段", "保底 1 / 90", "第 3 抽 · 2024-01-03", "刷新"} {
 		if !tt.HasText(text) {
 			t.Errorf("缺少文本 %q，现有 %q", text, tt.Texts())
@@ -135,7 +136,7 @@ func TestZZZView(t *testing.T) {
 	}
 
 	// 最小窗口下也能构建。
-	tt.SetSize(720, 480)
+	tt.Resize(720, 480)
 	if !tt.HasText("卡池记录") || !tt.HasText("S2") {
 		t.Errorf("最小尺寸缺少内容，文本 %q", tt.Texts())
 	}
@@ -146,13 +147,18 @@ func TestZZZToast(t *testing.T) {
 	a.selected = "zzz"
 	a.zzz = testZZZData(t)
 	a.zzzLoaded = true
-	a.zzzToast = "刷新失败：没有找到调频记录链接"
 	tt := ui.NewTester(a.view, 960, 680)
+	defer noUntracked(t, tt)
+	a.showToast("刷新失败：没有找到调频记录链接")
+	tt.Frame()
 	if !tt.HasText("刷新失败：没有找到调频记录链接") {
 		t.Errorf("缺少 toast，现有 %q", tt.Texts())
 	}
-	if a.zzzToast != "" {
-		t.Error("toast 应只显示一次")
+	// 同一条消息再次到达只更新原 toast，不会重复弹出。
+	a.showToast("刷新失败：没有找到调频记录链接")
+	tt.Frame()
+	if !tt.HasText("刷新失败：没有找到调频记录链接") {
+		t.Errorf("重复消息后缺少 toast，现有 %q", tt.Texts())
 	}
 }
 
@@ -162,6 +168,7 @@ func TestZZZRankFilter(t *testing.T) {
 	a.zzz = testZZZData(t)
 	a.zzzLoaded = true
 	tt := ui.NewTester(a.view, 960, 680)
+	defer noUntracked(t, tt)
 	if err := tt.Click("记录"); err != nil {
 		t.Fatal(err)
 	}

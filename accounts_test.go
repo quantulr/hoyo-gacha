@@ -94,6 +94,7 @@ func TestAccountMenu(t *testing.T) {
 	}
 	a.applyGenshinData(d, err)
 	tt := ui.NewTester(a.view, 960, 680)
+	defer noUntracked(t, tt)
 
 	if !tt.HasText("UID 202") {
 		t.Fatalf("标题栏缺少当前账号，现有 %q", tt.Texts())

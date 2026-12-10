@@ -142,6 +142,7 @@ func TestGenshinEmptyState(t *testing.T) {
 	a.selected = "genshin"
 	a.genshinLoaded = true
 	tt := ui.NewTester(a.view, 960, 680)
+	defer noUntracked(t, tt)
 	for _, text := range []string{
 		"还没有抽卡记录", "导入 gacha-list-*.json", "再点「刷新记录」获取", "导入记录", "刷新记录",
 	} {
@@ -166,6 +167,7 @@ func TestGenshinView(t *testing.T) {
 	a.genshin = testGenshinData(t)
 	a.genshinLoaded = true
 	tt := ui.NewTester(a.view, 960, 680)
+	defer noUntracked(t, tt)
 	for _, text := range []string{
 		"原神", "抽卡概览", "全部祈愿", "祈愿保底",
 		"角色活动祈愿", "武器活动祈愿", "常驻祈愿", "集录祈愿", "新手祈愿",
@@ -280,6 +282,7 @@ func TestGenshinUGCView(t *testing.T) {
 	a.genshin = testGenshinUGCData(t)
 	a.genshinLoaded = true
 	tt := ui.NewTester(a.view, 960, 680)
+	defer noUntracked(t, tt)
 	for _, text := range []string{
 		"千星奇域·活动颂愿", "千星奇域·常驻颂愿", "保底 0 / 70", "活动S", "常驻S",
 	} {

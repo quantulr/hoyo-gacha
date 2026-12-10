@@ -105,6 +105,7 @@ func TestStarRailView(t *testing.T) {
 	a.starrail = testStarRailData(t)
 	a.starrailLoaded = true
 	tt := ui.NewTester(a.view, 960, 680)
+	defer noUntracked(t, tt)
 	for _, text := range []string{
 		"崩坏：星穹铁道", "抽卡概览", "全部跃迁", "跃迁保底",
 		"角色活动跃迁", "光锥活动跃迁", "新手跃迁", "最近出金", "保底 0 / 90",

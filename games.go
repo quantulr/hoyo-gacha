@@ -1,6 +1,9 @@
 package main
 
-import "github.com/egoist/mygo/ui"
+import (
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+)
 
 // game 是一款由本应用管理抽卡记录的游戏。各游戏的实现在同名文件里。
 type game struct {
@@ -13,8 +16,8 @@ type game struct {
 	stars        bool      // 等级用星级展示（原神、星穹铁道）；否则用 S/A/B
 	spec         gachaSpec // 等级与保底规则
 	channels     []string  // 导入时用于确认文件属于该游戏
-	body         func(a *app, c *ui.Context, pal *palette, g *game)
-	channelColor func(typ string, pal *palette) ui.Color
+	body         func(a *app, pal *palette, g *game)
+	channelColor func(typ string, pal *palette) s.Color
 	refresh      func(a *app)                          // 不支持自动获取时为空
 	fetching     func(a *app) (status string, ok bool) // 刷新状态
 	load         func() (*gachaData, error)

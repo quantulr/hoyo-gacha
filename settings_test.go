@@ -11,6 +11,7 @@ func TestSettingsPages(t *testing.T) {
 	a := newApp()
 	a.settingsPage = "general"
 	tt := ui.NewTester(a.settingsView, 800, 640)
+	defer noUntracked(t, tt)
 
 	for _, text := range []string{"通用", "关于", "检查更新", "当前版本", "数据目录"} {
 		if !tt.HasText(text) {
