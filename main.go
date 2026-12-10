@@ -44,6 +44,12 @@ type app struct {
 	importing   bool             // 正在选择或写入导入文件
 	refreshOpen *ui.Signal[bool] // 刷新遮罩：有游戏正在刷新时打开
 
+	// 上次构建时的逻辑切换键。只有键变化（换游戏、换状态、换页）
+	// 才播放进入动画；刷新进度之类的版本更新重建时不重播。
+	lastBodyKey      string
+	lastPageKey      string
+	lastSettingsPage string
+
 	dataRoot    string                      // 应用数据根目录，用于列出账号
 	accountOpen map[string]*ui.Signal[bool] // 各游戏账号菜单是否展开
 
@@ -120,6 +126,9 @@ func (a *app) view() {
 			a.sidebar(pal)
 		})
 		a.content(pal)
+		// toast 的 layer 在首帧就建立：viewport 是 layer 根下稳定的
+		// Column，之后每条消息的出现才能触发 Enter 过渡。
+		a.toastViewport()
 		// 刷新遮罩是 DialogBase：backdrop 是 layer 根，panel 是它的
 		// 直接子元素，Enter/Exit 与淡入淡出由框架保证。被点击或
 		// Escape 关闭时，只要还有游戏在刷新就保持打开。
@@ -141,6 +150,72 @@ func (a *app) showToast(message string) {
 		return
 	}
 	a.context.Toast(message)
+}
+
+// toastViewport 把消息放在窗口底部居中。v1 的主题默认外观没有动画，
+// 迁移后 toast 会直接出现和消失；这里给每条消息加上淡入淡出。
+func (a *app) toastViewport() {
+	ui.ToastViewportBase(func(v ui.Element) {
+		// 只占底部一条，不铺满窗口：铺满会让 viewport 挡住整窗的
+		// 点击。
+		v.Style(
+			style.Position(style.Absolute),
+			style.Left(0), style.Right(0), style.Bottom(16),
+			style.Padding(0, 16),
+			style.Align(style.Center),
+			style.Gap(8),
+		)
+	}, func(t ui.ToastParts) {
+		a.toastRow(t)
+	})
+}
+
+// toastRow 画一条 toast，外观与主题默认的一致，另加淡入淡出。
+func (a *app) toastRow(t ui.ToastParts) {
+	var errorLook style.Attr
+	if t.Type == "error" {
+		errorLook = style.Of(
+			style.Background(style.Palette.Danger),
+			style.TextColor(style.Palette.AccentText),
+		)
+	}
+	t.Root.Style(
+		style.Direction(style.Horizontal),
+		style.Align(style.Center),
+		style.Gap(12),
+		style.Padding(8, 14),
+		style.Radius(8),
+		style.MaxWidth(480),
+		style.Background(style.Palette.Inverse),
+		style.TextColor(style.Palette.InverseText),
+		style.Shadow(style.BoxShadow{Y: 4, Blur: 16, Color: style.RGBA(0, 0, 0, 0.2)}),
+		errorLook,
+		style.Enter(style.Opacity(0)),
+		style.Exit(style.Opacity(0)),
+		ui.Animate(&ui.Transition{Animation: fadeMotion, Opacity: true}),
+	)
+	t.Root.Children(func() {
+		ui.Column().Style(style.Grow(1), style.Gap(2)).Children(func() {
+			ui.Text(t.Title).Style(style.FontWeight(style.Medium))
+			if t.Description != "" {
+				ui.Text(t.Description).Style(style.Opacity(0.75))
+			}
+		})
+		if t.Action != "" {
+			b := t.ActionButton()
+			b.Style(
+				style.Padding(4, 10),
+				style.Radius(6),
+				style.Background(style.RGBA(255, 255, 255, 0.15)),
+				style.BorderWidth(0.5),
+				style.BorderColor(style.RGBA(255, 255, 255, 0.3)),
+				style.TextColor(style.Palette.InverseText),
+				style.Hover(style.Background(style.RGBA(255, 255, 255, 0.25))),
+				style.Pressed(style.Background(style.RGBA(255, 255, 255, 0.3))),
+			)
+			b.Children(func() { ui.Text(t.Action) })
+		}
+	})
 }
 
 // shortcuts 让 Cmd/Ctrl+1、+2、+3 切换游戏，和 Kero 的会话快捷键一致。
@@ -320,7 +395,10 @@ func (a *app) gachaBody(pal *palette, g *game, d *gachaData, err error, loaded b
 	case loaded:
 		state = "ready"
 	}
-	contentSwap(g.id+"-"+state, func() {
+	bodyKey := g.id + "-" + state
+	bodyEnter := bodyKey != a.lastBodyKey
+	a.lastBodyKey = bodyKey
+	contentSwap(bodyKey, bodyEnter, func() {
 		switch state {
 		case "loading":
 			ui.Column().Style(style.Grow(1), style.MinHeight(0), style.Align(style.Center), style.Justify(style.Center), style.Gap(12)).Children(func() {
@@ -351,9 +429,12 @@ func (a *app) gachaBody(pal *palette, g *game, d *gachaData, err error, loaded b
 				// 旧页面同一帧让位，不会留下两页文字叠加的鬼影。
 				ui.Dynamic(func() {
 					pageIndex := view.page.Get()
-					page := ui.Column().Key(fmt.Sprintf("%s-page-%d", g.id, pageIndex)).
+					pageKey := fmt.Sprintf("%s-page-%d", g.id, pageIndex)
+					pageEnter := pageKey != a.lastPageKey
+					a.lastPageKey = pageKey
+					page := ui.Column().Key(pageKey).
 						Style(style.Grow(1), style.MinHeight(0), style.MinWidth(0),
-							style.Enter(style.Opacity(0), style.Y(6)),
+							swapEnter(pageEnter),
 							ui.Animate(&ui.Transition{Animation: pageSpring, Pose: true, Opacity: true}))
 					page.Children(func() {
 						if pageIndex == 1 {

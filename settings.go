@@ -146,9 +146,12 @@ func (a *app) settingsContent(pal *palette) {
 				ui.Dynamic(func() {
 					a.version.Get()
 					page := settingsPageFor(a.settingsPage)
-					body := ui.Column().Key("settings-page-"+page.id).Style(
+					bodyKey := "settings-page-" + page.id
+					pageEnter := bodyKey != a.lastSettingsPage
+					a.lastSettingsPage = bodyKey
+					body := ui.Column().Key(bodyKey).Style(
 						s.Gap(22), s.MaxWidth(620),
-						s.Enter(s.Opacity(0), s.Y(6)),
+						swapEnter(pageEnter),
 						ui.Animate(&ui.Transition{Animation: pageSpring, Pose: true, Opacity: true}),
 					)
 					body.Children(func() {

@@ -34,6 +34,7 @@ var (
 	pressSpring = ui.Animation{Spring: ui.SpringOptions{Duration: 180 * time.Millisecond}}
 	pageSpring  = ui.Animation{Spring: ui.SpringOptions{Duration: 200 * time.Millisecond}}
 	barSpring   = ui.Animation{Spring: ui.SpringOptions{Duration: 320 * time.Millisecond}}
+	fadeMotion  = ui.Animation{Duration: 200 * time.Millisecond, Ease: ui.EaseOut}
 )
 
 var lightPalette = palette{
@@ -194,12 +195,22 @@ func pressScale(e ui.Element, _ bool, amount float32) ui.Element {
 	)
 }
 
+// swapEnter 返回内容切换时的进入样式：从下方轻轻浮入。只有逻辑上
+// 换了一页或一屏时才传 true——保留模式的 Dynamic 每次版本更新都会
+// 替换内部元素，若每次都带 Enter，刷新进度之类的重建也会重播动画。
+func swapEnter(enter bool) style.Attr {
+	if !enter {
+		return style.Attr{}
+	}
+	return style.Enter(style.Opacity(0), style.Y(6))
+}
+
 // contentSwap 用淡入替换一块内容。旧内容在同一帧让位，新内容从下方
 // 轻轻浮入，避免两页文字在过渡中叠在一起；输入不会被锁住。
-func contentSwap(key string, fn func()) {
+func contentSwap(key string, enter bool, fn func()) {
 	e := ui.Column().Key(key).Style(
 		style.Grow(1), style.MinHeight(0), style.MinWidth(0),
-		style.Enter(style.Opacity(0), style.Y(6)),
+		swapEnter(enter),
 		ui.Animate(&ui.Transition{Animation: pageSpring, Pose: true, Opacity: true}),
 	)
 	e.Children(fn)
