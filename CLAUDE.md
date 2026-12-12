@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## 项目概览
 
-Hoyo Gacha 是一个用 Go 1.27.3 + MyGo v0.11.1（`github.com/egoist/mygo`）构建的原生桌面抽卡记录管理器，支持原神（含千星奇域颂愿）、崩坏：星穹铁道、绝区零。界面全部由 Go 的 `mygo/ui` 描述，没有前端构建步骤。
+Hoyo Gacha 是一个用 Go 1.27.3 + MyGo v1.0.0-beta.11（`github.com/egoist/mygo`）构建的原生桌面抽卡记录管理器，支持原神（含千星奇域颂愿）、崩坏：星穹铁道、绝区零。界面全部由 Go 的 `mygo/ui` 描述，没有前端构建步骤。MyGo v1 使用保留模式：视图函数只构建一次，状态变化通过 `ui.Signal` 驱动 `ui.Dynamic`/`ui.Show`/`ui.Watch` 重建对应区域。
 
 抽卡记录有两种来源：导入 `gacha-list-<uid>.json`，或从本机游戏日志/网页缓存中提取临时 authkey 链接后请求官方接口。应用数据位于 `mygo.App.Path(mygo.PathUserData)/data/<game>/`；`PathUserData` 由 MyGo 的 `mygo.json` `name` 决定，修改 `name` 会改变数据目录。Windows 生产版在 `%APPDATA%\Hoyo Gacha`，开发版在 `%APPDATA%\Hoyo Gacha Dev`；0.3.0 及更早版本使用 `%APPDATA%\hoyo-gacha`，升级后需手动迁移。
 
@@ -37,20 +37,27 @@ go build -o /tmp/hoyo-gacha-check .  # 仅编译检查；用 -o 指到临时目�
 
 ## 架构
 
-- `main.go`：`app` 状态、主窗口与所有共享 UI。启动时遍历 `games`，在后台调用各游戏的 `load`，再回到主线程 `apply`。`content` 按 `g.body` 分发页面；顶栏刷新按钮和全窗进度弹框由 `game.refresh` / `game.fetching` 驱动。
-- `settings.go`：Kero 风格的独立设置窗口，含「通用」「关于」两页、手动检查更新和数据目录入口；窗口控件与主窗口共用 `windowControlsFor`。
-- `import.go`：右上角和空状态里的导入按钮，通过 `mygo.Dialog.Open` 选择 `gacha-list-*.json`；校验 UID 与文件所含频道是否属于当前游戏，原子写入数据目录并更新 `config.toml` 的 `[games.<game>] current`，然后重新 `load`/`apply`。导入结果通过 `a.toast` 在 UI 线程显示。
+- `main.go`：`app` 状态、主窗口与所有共享 UI。`app.version` 是递增信号，`bump()` 驱动页面、标题栏、侧边栏等 `ui.Dynamic` 区域重建；`app.context` 保存视图构建时的 `ui.Context`，事件处理器通过 `showToast` 立即弹出结果消息。启动时遍历 `games`，在后台调用各游戏的 `load`，再回到主线程 `apply` 并 `bump()`。`content` 是静态卡片外壳，标题栏与 `bodyHost` 各由一个 Dynamic 驱动，`g.body` 在其中按版本重建。刷新遮罩是 `ui.DialogBase` + `refreshOpen` 信号：`anyFetching`/`syncRefreshOpen` 跟随 `game.fetching`，`ui.Watch` 在有游戏刷新时拒绝关闭。
+- `settings.go`：Kero 风格的独立设置窗口，含「通用」「关于」两页、手动检查更新和数据目录入口；窗口控件与主窗口共用 `windowControlsFor`。窗口用 `settingsPageFor` 选择页面，卡片与滚动区保持静态，页面内容在 Dynamic 中切换。
+- `import.go`：右上角和空状态里的导入按钮，通过 `mygo.Dialog.Open` 选择 `gacha-list-*.json`；校验 UID 与文件所含频道是否属于当前游戏，原子写入数据目录并更新 `config.toml` 的 `[games.<game>] current`，然后重新 `load`/`apply`。导入结果通过 `a.showToast`（事件处理器里调用 `ui.Context.Toast`）显示。
 - `config.go`：统一 TOML 配置。`loadGameConfig`/`writeGameConfig` 读写 `PathUserData/config.toml`，`configCurrent`/`setConfigCurrent` 访问 `[games.<game>]` 段，`saveGameCurrent`/`saveGameCurrentIfChanged` 供导入与抓取更新当前 UID；`gameDataDir` 统一拼出 `data/<game>/`。
 - `accounts.go`：账号切换。`gachaAccounts` 扫描 `data/<game>/gacha-list-*.json` 得到 UID 列表；`switchGachaAccount` 用 `loadGachaAccount` 读入指定账号后交给 `game.apply`，读入成功才会更新 `config.toml` 的 `current`。标题栏的 UID 菜单由 `accountMenu` 绘制，`game.data` 提供当前已读入的数据。
 - `games.go`：`game` 描述结构与注册表。每个游戏文件提供元数据、`gachaSpec`、`load`/`apply`、页面 `body`、频道颜色，可选 `refresh`/`fetching`/`annotate`；`game.stars` 决定等级用星级还是 S/A/B 展示。`games` 在 `init()` 中赋值，避免“游戏变量 → load → gameByID → games”的初始化循环。
 - `gacha.go`：共享数据模型与统计。`gachaRecord` 同时解析对象记录和原神紧凑数组；`gachaExport` 对应 `gacha-list-<uid>.json`；`newGachaData` 计算保底、等级和出金历史，并把记录翻成最新在前，同时按原始 `RankType` 累计 `RankCounts` 供星级统计卡片使用。`gachaSpecFor` 从游戏注册表取等级与保底规则；`gachaSpec.ranks` 按频道覆盖等级映射。`loadGachaGame` 在没有任何导出文件时返回 `nil, nil`，读入成功后用文件 UID 校正 `config.toml` 的 `[games.<game>] current`（保留其他键）；没有配置时回退读取旧版 `data/<game>/config.json` 并完成迁移。歪卡标注由各游戏的 `annotate` 按时间顺序用 `markBannerPull` 写入 `pullRecord.BannerKnown`/`Lost`/`Guaranteed` 并标记 `channelStats.LostTracked`；`channelStats.countLost` 只汇总小保底（跳过 `Guaranteed`），同时把连续歪卡序号写入 `pullRecord.LostStreak`；`channelStats.LostRate` 供「各卡池歪卡率」使用，`gachaData.LostStats` 与 `LostRate` 供总览卡片使用。
 - `fetch.go`：共享抓取基础设施。API 响应结构、`gachaLatestIDs`/`gachaIDEquals`/`gachaLocalIDs`、时区换算、`loadGachaLocal`、`mergeGachaExport`（按 id 严格并集）、原子写 `saveGachaExport(root, game, exp)`、`sanitizeURLError`。
-- 每个游戏两份文件：`<game>.go`（描述符与 UI）和 `<game>_fetch.go`（日志/缓存定位、链接解析、分页抓取）。ZZZ、星穹铁道和原神的卡池歪标记分别在 `zzz_banners.go`、`starrail_banners.go`、`genshin_banners.go`，对应的 `assets/*-banners.json` 通过 `go:embed` 内嵌；卡池时间按 UTC+8。原神卡池只覆盖角色/武器活动祈愿，集录祈愿和千星奇域颂愿暂不判定。
-- UI 测试用 `ui.NewTester(a.view, 960, 680)` 配合 `HasText`/`Click`，不需要真实窗口。
+- 每个游戏两份文件：`<game>.go`（描述符与 UI）和 `<game>_fetch.go`（日志/缓存定位、链接解析、分页抓取）。各游戏的 `<game>Body`（`func(a *app, pal *palette, g *game)`）在 Dynamic 中构建当前状态的内容，只负责描述界面，不持有状态。ZZZ、星穹铁道和原神的卡池歪标记分别在 `zzz_banners.go`、`starrail_banners.go`、`genshin_banners.go`，对应的 `assets/*-banners.json` 通过 `go:embed` 内嵌；卡池时间按 UTC+8。原神卡池只覆盖角色/武器活动祈愿，集录祈愿和千星奇域颂愿暂不判定。
+- UI 测试用 `ui.NewTester(a.view, 960, 680)` 配合 `HasText`/`Click`/`Find`/`Advance`/`Image`，不需要真实窗口；每个 tester 之后 `defer noUntracked(t, tt)`，检查 `Untracked`/`StaticEffects`/`OwnedWrites`。`anim_test.go` 用几何差与像素断言锁住页面、游戏、设置页、loading→ready、刷新遮罩和 toast 的过渡，改动动效时先看它。
+
+## 保留模式与动效
+
+- `ui.Dynamic` 每次重建都会替换其内部元素（不按 Key 保留旧节点），所以元素上固定的 `style.Enter` 会在每次版本更新（刷新进度、toast 出现等）时重播。内容切换统一用 `theme.go` 的 `swapEnter(enter)`：只有逻辑键变化时才加 Enter。`app` 用 `lastBodyKey`（游戏 + 状态）、`lastPageKey`（游戏 + 当前页）、`lastSettingsPage` 记录上次的键。
+- Enter 只在元素的直接父节点上一帧已存在时播放。页面切换的进入元素放在静态宿主（卡片外壳、`bodyHost`、设置滚动区）下的 Dynamic 里；刷新遮罩的 panel 直接挂在 `DialogBase` 的 layer root 下，进度更新时才不会重播。
+- toast 用 `ui.ToastViewportBase` 定制：`toastViewport` 只占窗口底部一条（铺满全窗会挡住点击），`toastRow` 复刻主题默认外观，配 `fadeMotion`（200ms，只动 opacity）实现淡入淡出。
+- `go tool mygo vet` 会检查 `ui.Dynamic` 的回调：它会读取信号并在其变化时重新运行，但回调里只能读、不能写信号；改状态放在事件处理器或 `ui.Watch` 的 apply 里。
 
 ## 抓取流程
 
-每个游戏的 `refresh<Game>` 先进入刷新状态，然后在 goroutine 中调用 `refresh<Game>Data(progress)`：
+每个游戏的 `refresh<Game>` 先进入刷新状态（设置 `fetching`/状态文案、`syncRefreshOpen()`、`bump()`），然后在 goroutine 中调用 `refresh<Game>Data(progress)`：
 
 1. `find<Game>LogURL` 在游戏日志/网页缓存中找最后一条含 authkey 的链接；
 2. `parse<Game>LogURL` 删除 `page`/`size`/`gacha_type`/`end_id`/`begin_id` 等分页参数，保留 authkey 等公共参数，并按 host 选择国服/国际服域名；`begin_id` 是网页里的滚动游标，带给接口会返回以它为准的旧页，其他频段甚至返回空列表；
@@ -74,7 +81,7 @@ go build -o /tmp/hoyo-gacha-check .  # 仅编译检查；用 -o 指到临时目�
 
 ### 新接入一款游戏
 
-1. 新建 `<game>.go`：定义 `var <game>Game = game{...}`、`<game>Spec`、`load<Game>Data`、`apply<Game>Data`、`<game>Body`、`<game>ChannelColor`。
+1. 新建 `<game>.go`：定义 `var <game>Game = game{...}`、`<game>Spec`、`load<Game>Data`、`apply<Game>Data`、`<game>Body(a *app, pal *palette, g *game)`、`<game>ChannelColor`。
 2. 在 `games.go` 的 `init()` 中注册。共享文件（`gacha.go`/`fetch.go`/`main.go`）不得出现具体游戏分支；游戏差异放在各自文件或 `game` 字段里。
 3. 需要自动抓取时新建 `<game>_fetch.go`，设置 `refresh`/`fetching`；沿用 `mergeGachaExport`、`saveGachaExport` 和既有错误脱敏，不要改成位置式合并。
 4. 需要读入后补充处理（如歪标记）时实现 `annotate`。
