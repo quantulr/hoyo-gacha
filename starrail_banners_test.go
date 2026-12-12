@@ -18,8 +18,8 @@ func TestStarRailBannerData(t *testing.T) {
 	if set.Source == "" || set.Timezone != "UTC+8" || set.Updated == "" {
 		t.Errorf("元数据 %+v", set)
 	}
-	if len(set.Banners) != 236 {
-		t.Fatalf("卡池 %d 个，期望 236", len(set.Banners))
+	if len(set.Banners) != 244 {
+		t.Fatalf("卡池 %d 个，期望 244", len(set.Banners))
 	}
 
 	versionRE := regexp.MustCompile(`^\d+\.\d+$`)
@@ -68,13 +68,13 @@ func TestStarRailBannerData(t *testing.T) {
 		}
 		phaseChannels[key][b.Channel]++
 	}
-	if channels["character"] != 118 || channels["lightcone"] != 118 {
-		t.Errorf("频道统计 %v，期望各 118 个", channels)
+	if channels["character"] != 122 || channels["lightcone"] != 122 {
+		t.Errorf("频道统计 %v，期望各 122 个", channels)
 	}
 	if permanent != 8 {
 		t.Errorf("长期联动跃迁 %d 个，期望 8", permanent)
 	}
-	for major, maxMinor := range map[int]int{1: 6, 2: 7, 3: 8, 4: 7} {
+	for major, maxMinor := range map[int]int{1: 6, 2: 7, 3: 8, 4: 8} {
 		for minor := 0; minor <= maxMinor; minor++ {
 			v := fmt.Sprintf("%d.%d", major, minor)
 			if !versions[v] {
@@ -92,8 +92,8 @@ func TestStarRailBannerData(t *testing.T) {
 	if c := phaseChannels["3.8额外"]; c["character"] == 0 || c["lightcone"] == 0 {
 		t.Errorf("3.8额外 缺少角色或光锥卡池：%v", c)
 	}
-	if len(phaseChannels) != 65 {
-		t.Errorf("阶段 %d 个，期望 65", len(phaseChannels))
+	if len(phaseChannels) != 67 {
+		t.Errorf("阶段 %d 个，期望 67", len(phaseChannels))
 	}
 }
 
@@ -112,6 +112,9 @@ func TestStarRailBannerSamples(t *testing.T) {
 		{"3.4", "下半", "character", "流萤", "2025-07-23 12:00:00", "2025-08-12 15:00:00"},
 		{"4.2", "下半", "lightcone", "邂逅于下一个花季", "2026-05-13 12:00:00", "2026-06-01 03:59:59"},
 		{"4.7", "上半", "character", "银狼LV.999", "2026-11-10 15:00:01", "2026-12-02 11:59:59"},
+		{"4.8", "上半", "character", "耀嘉音", "2026-12-22 15:00:01", "2027-02-01 03:59:59"},
+		{"4.8", "上半", "lightcone", "你将起身歌唱", "2026-12-22 15:00:01", "2027-01-13 11:59:59"},
+		{"4.8", "下半", "character", "砂金•戏浪", "2027-01-13 12:00:00", "2027-02-01 03:59:59"},
 	}
 	for _, tt := range tests {
 		b := findStarRailBanner(set.Banners, tt.version, tt.channel, tt.up)
@@ -188,6 +191,15 @@ func TestStarRailBannersAt(t *testing.T) {
 	got = starRailBannersAt(set.Banners, "lightcone", at("2025-08-01 12:00:00"))
 	if !hasUP(got, "理想燃烧的地狱") || !hasUP(got, "梦应归于何处") {
 		t.Errorf("3.4 下半光锥卡池 %+v", got)
+	}
+	// 4.7 和 4.8 的交接：上半三个角色池并行，下半只新开一池。
+	got = starRailBannersAt(set.Banners, "character", at("2026-12-23 12:00:00"))
+	if hasUP(got, "银狼LV.999") || !hasUP(got, "耀嘉音") || !hasUP(got, "艾莲") || !hasUP(got, "知更鸟•晴歌") {
+		t.Errorf("4.8 上半卡池 %+v", got)
+	}
+	got = starRailBannersAt(set.Banners, "character", at("2027-01-14 12:00:00"))
+	if hasUP(got, "知更鸟•晴歌") || !hasUP(got, "砂金•戏浪") || !hasUP(got, "耀嘉音") {
+		t.Errorf("4.8 下半卡池 %+v", got)
 	}
 }
 

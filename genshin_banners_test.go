@@ -17,8 +17,8 @@ func TestGenshinBannerData(t *testing.T) {
 	if set.Source == "" || set.Timezone != "UTC+8" || set.Updated == "" {
 		t.Errorf("元数据 %+v", set)
 	}
-	if len(set.Banners) != 300 {
-		t.Fatalf("祈愿 %d 个，期望 300", len(set.Banners))
+	if len(set.Banners) != 306 {
+		t.Fatalf("祈愿 %d 个，期望 306", len(set.Banners))
 	}
 
 	channels := make(map[string]int)
@@ -66,14 +66,14 @@ func TestGenshinBannerData(t *testing.T) {
 		}
 		phases[key][b.Channel]++
 	}
-	if channels["character"] != 192 || channels["weapon"] != 108 {
-		t.Errorf("频道统计 %v，期望角色 192、武器 108", channels)
+	if channels["character"] != 196 || channels["weapon"] != 110 {
+		t.Errorf("频道统计 %v，期望角色 196、武器 110", channels)
 	}
-	if len(versions) != 54 {
-		t.Errorf("版本 %d 个，期望 54", len(versions))
+	if len(versions) != 55 {
+		t.Errorf("版本 %d 个，期望 55", len(versions))
 	}
-	if len(phases) != 109 {
-		t.Errorf("阶段 %d 个，期望 109", len(phases))
+	if len(phases) != 111 {
+		t.Errorf("阶段 %d 个，期望 111", len(phases))
 	}
 	for key, c := range phases {
 		if c["character"] == 0 {
@@ -100,7 +100,7 @@ func TestGenshinBannerData(t *testing.T) {
 			t.Errorf("缺少 %s 版本祈愿", v)
 		}
 	}
-	for minor := 0; minor <= 2; minor++ {
+	for minor := 0; minor <= 3; minor++ {
 		v := fmt.Sprintf("7.%d", minor)
 		if !versions[v] {
 			t.Errorf("缺少 %s 版本祈愿", v)
@@ -125,6 +125,9 @@ func TestGenshinBannerSamples(t *testing.T) {
 		{"4.0", "上半", "character", "夜兰", "2023-08-15 15:00:00", "2023-09-05 17:59:59"},
 		{"7.2", "上半", "character", "米提亚", "2026-11-04 06:00:00", "2026-11-24 17:59:59"},
 		{"7.2", "上半", "weapon", "秘星典谕", "2026-11-04 06:00:00", "2026-11-24 17:59:59"},
+		{"7.3", "上半", "character", "安娜丝塔夏", "2026-12-16 06:00:00", "2027-01-05 17:59:59"},
+		{"7.3", "上半", "weapon", "银昼", "2026-12-16 06:00:00", "2027-01-05 17:59:59"},
+		{"7.3", "下半", "character", "尼可", "2027-01-05 18:00:00", "2027-01-26 14:59:59"},
 	}
 	for _, tt := range tests {
 		b := findGenshinBanner(set.Banners, tt.version, tt.channel, tt.up)
@@ -212,6 +215,20 @@ func TestGenshinBannersAt(t *testing.T) {
 	got = genshinBannersAt(set.Banners, "character", at("2026-11-25 12:00:00"))
 	if hasUP(got, "米提亚") || hasUP(got, "芙宁娜") || !hasUP(got, "兹白") || !hasUP(got, "莉奈娅") {
 		t.Errorf("7.2 下半角色祈愿 %+v", got)
+	}
+
+	// 7.3 上半与即将到来的下半。
+	got = genshinBannersAt(set.Banners, "character", at("2026-12-17 12:00:00"))
+	if !hasUP(got, "安娜丝塔夏") || !hasUP(got, "达妮卡") || hasUP(got, "尼可") {
+		t.Errorf("7.3 上半角色祈愿 %+v", got)
+	}
+	got = genshinBannersAt(set.Banners, "weapon", at("2026-12-17 12:00:00"))
+	if !hasUP(got, "银昼") || !hasUP(got, "春潮") {
+		t.Errorf("7.3 上半武器祈愿 %+v", got)
+	}
+	got = genshinBannersAt(set.Banners, "character", at("2027-01-06 12:00:00"))
+	if hasUP(got, "安娜丝塔夏") || !hasUP(got, "尼可") || !hasUP(got, "法尔伽") {
+		t.Errorf("7.3 下半角色祈愿 %+v", got)
 	}
 }
 
