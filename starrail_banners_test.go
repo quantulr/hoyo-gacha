@@ -197,12 +197,24 @@ func TestStarRailBannersAt(t *testing.T) {
 	if !hasUP(got, "银狼LV.999") || !hasUP(got, "星神★阿哈") || hasUP(got, "真珠") {
 		t.Errorf("4.7 卡池 %+v", got)
 	}
-	// 4.6 卡池在 11/10 15:00 结束，4.7 于 11/11 维护后 11:00 开启，中间是版本空档。
-	if got := starRailBannersAt(set.Banners, "character", at("2026-11-10 16:00:00")); len(regular(got)) != 0 {
-		t.Errorf("4.6 与 4.7 之间返回了卡池：%+v", got)
+	// 4.6 卡池在 11/10 15:00 结束，4.7 于 11/11 维护后 11:00 开启。
+	// 维护可能提前结束：开池前 6 小时内按提前开服算作 4.7 卡池，长期联动跃迁仍保留。
+	got = starRailBannersAt(set.Banners, "character", at("2026-11-10 16:00:00"))
+	if len(regular(got)) != 0 || !hasUP(got, "Saber") {
+		t.Errorf("4.6 与 4.7 之间卡池 %+v", got)
 	}
-	if got := starRailBannersAt(set.Banners, "character", at("2026-11-11 10:00:00")); len(regular(got)) != 0 {
-		t.Errorf("4.7 更新维护期间返回了卡池：%+v", got)
+	got = starRailBannersAt(set.Banners, "character", at("2026-11-11 04:59:59"))
+	if len(regular(got)) != 0 || hasUP(got, "银狼LV.999") {
+		t.Errorf("4.7 开池前超过容差返回了卡池：%+v", got)
+	}
+	for _, s := range []string{"2026-11-11 05:00:00", "2026-11-11 10:00:00"} {
+		got = starRailBannersAt(set.Banners, "character", at(s))
+		if !hasUP(got, "银狼LV.999") || !hasUP(got, "星神★阿哈") || hasUP(got, "真珠") {
+			t.Errorf("4.7 提前开服 %s 卡池 %+v", s, got)
+		}
+		if !hasUP(got, "Saber") {
+			t.Errorf("4.7 提前开服 %s 缺少长期联动：%+v", s, got)
+		}
 	}
 	// 光锥联动跃迁也长期有效。
 	got = starRailBannersAt(set.Banners, "lightcone", at("2025-08-01 12:00:00"))
@@ -213,8 +225,31 @@ func TestStarRailBannersAt(t *testing.T) {
 	if got := starRailBannersAt(set.Banners, "character", at("2026-12-22 16:00:00")); len(regular(got)) != 0 {
 		t.Errorf("4.7 与 4.8 之间返回了卡池：%+v", got)
 	}
-	if got := starRailBannersAt(set.Banners, "character", at("2026-12-23 10:00:00")); len(regular(got)) != 0 {
-		t.Errorf("4.8 更新维护期间返回了卡池：%+v", got)
+	if got := starRailBannersAt(set.Banners, "character", at("2026-12-23 04:59:59")); len(regular(got)) != 0 || hasUP(got, "耀嘉音") {
+		t.Errorf("4.8 开池前超过容差返回了卡池：%+v", got)
+	}
+	// 维护可能提前结束：开池前 6 小时内按提前开服算作 4.8 上半。
+	for _, s := range []string{"2026-12-23 05:00:00", "2026-12-23 10:00:00"} {
+		got = starRailBannersAt(set.Banners, "character", at(s))
+		if !hasUP(got, "耀嘉音") || !hasUP(got, "艾莲") || !hasUP(got, "知更鸟•晴歌") || hasUP(got, "银狼LV.999") {
+			t.Errorf("4.8 提前开服 %s 卡池 %+v", s, got)
+		}
+		if !hasUP(got, "Saber") || !hasUP(got, "远坂凛") {
+			t.Errorf("4.8 提前开服 %s 缺少长期联动：%+v", s, got)
+		}
+	}
+	got = starRailBannersAt(set.Banners, "lightcone", at("2026-12-23 10:00:00"))
+	if !hasUP(got, "你将起身歌唱") || !hasUP(got, "闪亮如她") || !hasUP(got, "雨天请勿排班") {
+		t.Errorf("4.8 提前开服光锥卡池 %+v", got)
+	}
+	up, known := starRailBannerUP(set.Banners, "11", "耀嘉音", at("2026-12-23 10:00:00"))
+	if !known || !up {
+		t.Errorf("提前开服抽到耀嘉音应判为 UP：up=%v known=%v", up, known)
+	}
+	// 已有版本卡池开放时，不把 6 小时内的下一期提前算进来。
+	got = starRailBannersAt(set.Banners, "character", at("2026-12-02 11:30:00"))
+	if hasUP(got, "黄泉") || !hasUP(got, "银狼LV.999") {
+		t.Errorf("4.7 下半提前混入：%+v", got)
 	}
 	// 4.7 和 4.8 的交接：上半三个角色池并行，下半只新开一池。
 	got = starRailBannersAt(set.Banners, "character", at("2026-12-23 12:00:00"))

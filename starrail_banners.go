@@ -34,7 +34,13 @@ type starRailBannerSet struct {
 	Banners  []starRailBanner `json:"banners"`
 }
 
-const starRailBannerLayout = "2006-01-02 15:04:05"
+const (
+	starRailBannerLayout = "2006-01-02 15:04:05"
+	// 版本更新维护可能提前结束、卡池提前开放；抽卡记录可能早于官方开池时间数小时。
+	starRailBannerEarlyOpen = 6 * time.Hour
+	// 长期开放的联动跃迁以该结束时间标记。
+	starRailPermanentEnd = "9999-12-31 23:59:59"
+)
 
 var (
 	starRailBannerLocation = time.FixedZone("UTC+8", 8*60*60)
@@ -95,8 +101,11 @@ func starRailBannerTime(s string) (time.Time, error) {
 
 // starRailBannersAt 返回 channel 在 t 时刻开放的卡池。同一时刻可能有多个
 // 并行卡池，例如上半的两期角色跃迁，或长期开放的联动跃迁。
+// 若没有版本内的活跃卡池、且 t 距离开池不足 starRailBannerEarlyOpen，则按
+// 维护提前结束算作已开放；长期联动跃迁始终保留在结果里。
 func starRailBannersAt(banners []starRailBanner, channel string, t time.Time) []starRailBanner {
-	var active []starRailBanner
+	var active, permanent, early []starRailBanner
+	var earliest time.Time
 	for _, b := range banners {
 		if b.Channel != channel {
 			continue
@@ -110,10 +119,27 @@ func starRailBannersAt(banners []starRailBanner, channel string, t time.Time) []
 			continue
 		}
 		if !t.Before(start) && !t.After(end) {
-			active = append(active, b)
+			if b.End == starRailPermanentEnd {
+				permanent = append(permanent, b)
+			} else {
+				active = append(active, b)
+			}
+			continue
+		}
+		if t.Before(start) && start.Sub(t) <= starRailBannerEarlyOpen && b.End != starRailPermanentEnd {
+			if earliest.IsZero() || start.Before(earliest) {
+				earliest = start
+				early = early[:0]
+			}
+			if start.Equal(earliest) {
+				early = append(early, b)
+			}
 		}
 	}
-	return active
+	if len(active) == 0 {
+		active = early
+	}
+	return append(active, permanent...)
 }
 
 // starRailBannerChannel 把跃迁频道映射到卡池频道。常驻、新手跃迁没有 UP，返回空。

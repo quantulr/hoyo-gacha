@@ -34,7 +34,11 @@ type genshinBannerSet struct {
 	Banners  []genshinBanner `json:"banners"`
 }
 
-const genshinBannerLayout = "2006-01-02 15:04:05"
+const (
+	genshinBannerLayout = "2006-01-02 15:04:05"
+	// 国服偶尔提前开服，抽卡记录可能早于官方开池时间数小时。
+	genshinBannerEarlyOpen = 6 * time.Hour
+)
 
 var (
 	genshinBannerLocation = time.FixedZone("UTC+8", 8*60*60)
@@ -89,8 +93,11 @@ func genshinBannerTime(s string) (time.Time, error) {
 
 // genshinBannersAt 返回 channel 在 t 时刻开放的祈愿。同一时刻可能有多期
 // 并行的角色祈愿，武器祈愿则在同一期里有两个 5 星 UP。
+// 若没有活跃祈愿、且 t 距离开池不足 genshinBannerEarlyOpen，则按维护提前
+// 结束算作已开放。
 func genshinBannersAt(banners []genshinBanner, channel string, t time.Time) []genshinBanner {
-	var active []genshinBanner
+	var active, early []genshinBanner
+	var earliest time.Time
 	for _, b := range banners {
 		if b.Channel != channel {
 			continue
@@ -105,9 +112,22 @@ func genshinBannersAt(banners []genshinBanner, channel string, t time.Time) []ge
 		}
 		if !t.Before(start) && !t.After(end) {
 			active = append(active, b)
+			continue
+		}
+		if t.Before(start) && start.Sub(t) <= genshinBannerEarlyOpen {
+			if earliest.IsZero() || start.Before(earliest) {
+				earliest = start
+				early = early[:0]
+			}
+			if start.Equal(earliest) {
+				early = append(early, b)
+			}
 		}
 	}
-	return active
+	if len(active) > 0 {
+		return active
+	}
+	return early
 }
 
 // genshinBannerChannel 把抽卡频道映射到祈愿频道。500 集录祈愿不在本页数据里，

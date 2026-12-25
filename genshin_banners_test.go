@@ -230,6 +230,24 @@ func TestGenshinBannersAt(t *testing.T) {
 	if hasUP(got, "安娜丝塔夏") || !hasUP(got, "尼可") || !hasUP(got, "法尔伽") {
 		t.Errorf("7.3 下半角色祈愿 %+v", got)
 	}
+
+	// 版本更新维护可能提前结束：7.3 开池前 6 小时内按提前开服算作 7.3 上半。
+	if got := genshinBannersAt(set.Banners, "character", at("2026-12-15 23:59:59")); len(got) != 0 {
+		t.Errorf("7.3 开池前超过容差返回了祈愿：%+v", got)
+	}
+	got = genshinBannersAt(set.Banners, "character", at("2026-12-16 00:00:00"))
+	if !hasUP(got, "安娜丝塔夏") || !hasUP(got, "达妮卡") {
+		t.Errorf("7.3 提前开服角色祈愿 %+v", got)
+	}
+	got = genshinBannersAt(set.Banners, "weapon", at("2026-12-16 00:00:00"))
+	if !hasUP(got, "银昼") || !hasUP(got, "春潮") {
+		t.Errorf("7.3 提前开服武器祈愿 %+v", got)
+	}
+	// 上半仍在开放时，不把 6 小时内的下半提前算进来。
+	got = genshinBannersAt(set.Banners, "character", at("2027-01-05 17:00:00"))
+	if !hasUP(got, "安娜丝塔夏") || hasUP(got, "尼可") {
+		t.Errorf("7.3 下半提前混入：%+v", got)
+	}
 }
 
 func TestGenshinBannerName(t *testing.T) {
