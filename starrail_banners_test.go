@@ -111,9 +111,9 @@ func TestStarRailBannerSamples(t *testing.T) {
 		{"3.4", "上半", "character", "Saber", "2025-07-11 12:00:00", "9999-12-31 23:59:59"},
 		{"3.4", "下半", "character", "流萤", "2025-07-23 12:00:00", "2025-08-12 15:00:00"},
 		{"4.2", "下半", "lightcone", "邂逅于下一个花季", "2026-05-13 12:00:00", "2026-06-01 03:59:59"},
-		{"4.7", "上半", "character", "银狼LV.999", "2026-11-10 15:00:01", "2026-12-02 11:59:59"},
-		{"4.8", "上半", "character", "耀嘉音", "2026-12-22 15:00:01", "2027-02-01 03:59:59"},
-		{"4.8", "上半", "lightcone", "你将起身歌唱", "2026-12-22 15:00:01", "2027-01-13 11:59:59"},
+		{"4.7", "上半", "character", "银狼LV.999", "2026-11-11 11:00:00", "2026-12-02 11:59:59"},
+		{"4.8", "上半", "character", "耀嘉音", "2026-12-23 11:00:00", "2027-02-01 03:59:59"},
+		{"4.8", "上半", "lightcone", "你将起身歌唱", "2026-12-23 11:00:00", "2027-01-13 11:59:59"},
 		{"4.8", "下半", "character", "砂金•戏浪", "2027-01-13 12:00:00", "2027-02-01 03:59:59"},
 	}
 	for _, tt := range tests {
@@ -148,6 +148,16 @@ func TestStarRailBannersAt(t *testing.T) {
 			}
 		}
 		return false
+	}
+	// 长期联动跃迁始终开放，空档检查只看版本内限定的卡池。
+	regular := func(bs []starRailBanner) []starRailBanner {
+		var out []starRailBanner
+		for _, b := range bs {
+			if b.End != "9999-12-31 23:59:59" {
+				out = append(out, b)
+			}
+		}
+		return out
 	}
 
 	if got := starRailBannersAt(set.Banners, "character", at("2023-04-25 23:59:00")); len(got) != 0 {
@@ -187,10 +197,24 @@ func TestStarRailBannersAt(t *testing.T) {
 	if !hasUP(got, "银狼LV.999") || !hasUP(got, "星神★阿哈") || hasUP(got, "真珠") {
 		t.Errorf("4.7 卡池 %+v", got)
 	}
+	// 4.6 卡池在 11/10 15:00 结束，4.7 于 11/11 维护后 11:00 开启，中间是版本空档。
+	if got := starRailBannersAt(set.Banners, "character", at("2026-11-10 16:00:00")); len(regular(got)) != 0 {
+		t.Errorf("4.6 与 4.7 之间返回了卡池：%+v", got)
+	}
+	if got := starRailBannersAt(set.Banners, "character", at("2026-11-11 10:00:00")); len(regular(got)) != 0 {
+		t.Errorf("4.7 更新维护期间返回了卡池：%+v", got)
+	}
 	// 光锥联动跃迁也长期有效。
 	got = starRailBannersAt(set.Banners, "lightcone", at("2025-08-01 12:00:00"))
 	if !hasUP(got, "理想燃烧的地狱") || !hasUP(got, "梦应归于何处") {
 		t.Errorf("3.4 下半光锥卡池 %+v", got)
+	}
+	// 4.7 卡池在 12/22 15:00 结束，4.8 于 12/23 维护后 11:00 开启。
+	if got := starRailBannersAt(set.Banners, "character", at("2026-12-22 16:00:00")); len(regular(got)) != 0 {
+		t.Errorf("4.7 与 4.8 之间返回了卡池：%+v", got)
+	}
+	if got := starRailBannersAt(set.Banners, "character", at("2026-12-23 10:00:00")); len(regular(got)) != 0 {
+		t.Errorf("4.8 更新维护期间返回了卡池：%+v", got)
 	}
 	// 4.7 和 4.8 的交接：上半三个角色池并行，下半只新开一池。
 	got = starRailBannersAt(set.Banners, "character", at("2026-12-23 12:00:00"))
